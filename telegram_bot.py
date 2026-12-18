@@ -439,8 +439,10 @@ class TelegramBot:
                         await self.handle_update(upd)
             except asyncio.CancelledError:
                 break
+            except httpx.ReadTimeout:
+                continue
             except Exception as exc:
-                log.warning("Polling error: %s", exc)
+                log.warning("Polling error: %r", exc)
                 await asyncio.sleep(3)
 
     async def scheduler_loop(self, stop_event: asyncio.Event) -> None:
