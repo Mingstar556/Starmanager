@@ -25,6 +25,8 @@ def run_checks() -> None:
     assert times == [(8, 0), (12, 0), (19, 30)], f"Unexpected meal times: {times}"
     d, t, _, topic = parse_write_input("2026-12-25 Holiday desk setup")
     assert d == "2026-12-25" and t == "19:30" and topic == "Holiday desk setup"
+    d2, _, _, topic2 = parse_write_input("Dec 25 Holiday vlog")
+    assert d2.endswith("-12-25") and topic2 == "Holiday vlog"
     assert len(default_buttons(include_webapp=False)) >= 2
     assert len(meal_buttons()) >= 2
 
@@ -63,6 +65,19 @@ def run_checks() -> None:
         plan_res = client.post("/api/agents/plan", json={"count": 2, "focus": "morning workflow"})
         assert plan_res.status_code == 200
         assert len(plan_res.json()["created"]) == 2
+
+        # 6) Create on exact date, edit, and delete.
+        cr = client.post("/api/content", json={"scheduled_date": "2026-12-28", "title": "My Custom Video"})
+        assert cr.status_code == 200
+        cid = cr.json()["item"]["id"]
+        assert cr.json()["item"]["scheduled_date"] == "2026-12-28"
+
+        ed = client.patch(f"/api/content/{cid}", json={"title": "Edited Video Title"})
+        assert ed.status_code == 200 and ed.json()["item"]["title"] == "Edited Video Title"
+
+        dl = client.delete(f"/api/content/{cid}")
+        assert dl.status_code == 200 and dl.json()["deleted"] == cid
+        assert client.get(f"/api/content/{cid}").status_code == 404
 
     if TMP_DB.exists():
         TMP_DB.unlink()

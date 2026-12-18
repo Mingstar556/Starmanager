@@ -448,6 +448,7 @@ def parse_write_input(text: str) -> tuple[str, str, str, str]:
     target_date: date | None = None
     cleaned = raw
 
+    # 1) YYYY-MM-DD
     iso_match = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", raw)
     if iso_match:
         try:
@@ -456,6 +457,46 @@ def parse_write_input(text: str) -> tuple[str, str, str, str]:
         except ValueError:
             target_date = None
 
+    # 2) Month DD or DD Month (e.g., Dec 25, 25 Dec, December 25)
+    if target_date is None:
+        months = {
+            "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
+            "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
+            "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
+            "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
+        }
+        m_pat = "|".join(months.keys())
+        m1 = re.search(rf"\b({m_pat})\s+(\d{{1,2}})\b", raw, flags=re.IGNORECASE)
+        m2 = re.search(rf"\b(\d{{1,2}})\s+({m_pat})\b", raw, flags=re.IGNORECASE)
+        match = m1 or m2
+        if match:
+            mon_str = (m1.group(1) if m1 else m2.group(2)).lower()
+            day_num = int(m1.group(2) if m1 else m2.group(1))
+            try:
+                cand = date(today.year, months[mon_str], day_num)
+                if cand < today:
+                    cand = date(today.year + 1, months[mon_str], day_num)
+                target_date = cand
+                cleaned = (raw[: match.start()] + raw[match.end() :]).strip()
+            except ValueError:
+                target_date = None
+
+    # 3) MM/DD or DD/MM (e.g., 12/25 or 25/12)
+    if target_date is None:
+        slash_m = re.search(r"\b(\d{1,2})/(\d{1,2})\b", raw)
+        if slash_m:
+            a, b = int(slash_m.group(1)), int(slash_m.group(2))
+            month, day = (a, b) if a <= 12 else (b, a)
+            try:
+                cand = date(today.year, month, day)
+                if cand < today:
+                    cand = date(today.year + 1, month, day)
+                target_date = cand
+                cleaned = (raw[: slash_m.start()] + raw[slash_m.end() :]).strip()
+            except ValueError:
+                target_date = None
+
+    # 4) Relative: +N days, in N days, today, tomorrow, weekend, weekday
     if target_date is None:
         lower = raw.lower()
         day_map = {
@@ -463,7 +504,11 @@ def parse_write_input(text: str) -> tuple[str, str, str, str]:
             "thursday": 3, "thu": 3, "friday": 4, "fri": 4, "saturday": 5, "sat": 5,
             "sunday": 6, "sun": 6,
         }
-        if re.search(r"\btomorrow\b", lower):
+        rel_m = re.search(r"(?:\bin\s+|\+)(\d{1,2})\s*days?\b", lower)
+        if rel_m:
+            target_date = today + timedelta(days=int(rel_m.group(1)))
+            cleaned = (raw[: rel_m.start()] + raw[rel_m.end() :]).strip()
+        elif re.search(r"\btomorrow\b", lower):
             target_date = today + timedelta(days=1)
             cleaned = re.sub(r"\btomorrow\b", "", raw, flags=re.IGNORECASE).strip()
         elif re.search(r"\btoday\b", lower):

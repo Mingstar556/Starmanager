@@ -294,3 +294,10 @@ def update_content_item(item_id: int, **fields: Any) -> dict[str, Any] | None:
     with get_conn() as conn:
         conn.execute(f"UPDATE content_items SET {cols} WHERE id = ?", vals)
     return get_content_item(item_id)
+
+
+def delete_content_item(item_id: int) -> bool:
+    """Delete a content item by id and return True if a row was removed."""
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM content_items WHERE id = ?", (item_id,))
+        return cur.rowcount > 0

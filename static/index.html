@@ -171,7 +171,26 @@
             <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
             <span>Mark Posted</span>
           </button>
+          <button id="editItemBtn" class="btn btn-ghost" type="button">Edit</button>
+          <button id="deleteItemBtn" class="btn btn-danger" type="button">Delete</button>
         </div>
+
+        <form id="editForm" class="edit-form hidden">
+          <div class="field-row">
+            <label>Date <input id="editDate" type="date" required /></label>
+            <label>Time <input id="editTime" type="time" required /></label>
+          </div>
+          <label>Title <input id="editTitle" type="text" required /></label>
+          <label>Topic <input id="editTopic" type="text" /></label>
+          <label>0-3s Hook <input id="editHook" type="text" /></label>
+          <label>Script <textarea id="editScript" rows="4"></textarea></label>
+          <label>Description <textarea id="editDesc" rows="2"></textarea></label>
+          <label>To-Do (1 per line) <textarea id="editTodo" rows="3"></textarea></label>
+          <div class="status-actions">
+            <button id="cancelEditBtn" class="btn btn-ghost" type="button">Cancel</button>
+            <button class="btn btn-primary" type="submit">Save Changes</button>
+          </div>
+        </form>
 
         <section class="resched-box">
           <h3>Busy? Move this video</h3>
@@ -188,6 +207,36 @@
           <p id="reschedFeedback" class="feedback" aria-live="polite"></p>
         </section>
       </div>
+    </article>
+  </div>
+
+  <div id="createModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="createHeading">
+    <div class="modal-backdrop" id="createBackdrop"></div>
+    <article class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="modal-head">
+        <div>
+          <h2 id="createHeading">Plan Your Video</h2>
+          <p class="muted-sm">Leave Script blank and AI writes it for this date</p>
+        </div>
+        <button id="closeCreateModal" class="btn btn-ghost btn-icon" type="button" aria-label="Close plan sheet">
+          <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </header>
+      <form id="createForm" class="edit-form">
+        <div class="field-row">
+          <label>Date <input id="createDate" type="date" required /></label>
+          <label>Time <input id="createTime" type="time" value="18:30" required /></label>
+        </div>
+        <label>Title / Idea <input id="createTitle" type="text" placeholder="e.g. Morning Desk Setup" /></label>
+        <label>Topic <input id="createTopic" type="text" placeholder="What it's about (optional)" /></label>
+        <label>0-3s Hook <input id="createHook" type="text" placeholder="Leave blank for AI hook" /></label>
+        <label>Script <textarea id="createScript" rows="4" placeholder="Leave blank for AI script + checklist"></textarea></label>
+        <div class="status-actions">
+          <button id="cancelCreateBtn" class="btn btn-ghost" type="button">Cancel</button>
+          <button id="submitCreateBtn" class="btn btn-primary" type="submit">Save Plan</button>
+        </div>
+      </form>
     </article>
   </div>
 

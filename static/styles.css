@@ -256,6 +256,7 @@ input, textarea, select {
 .btn-primary { background: var(--accent); color: #ffffff; }
 .btn-secondary { background: var(--btn-sec-bg); color: var(--btn-sec-ink); border-color: var(--border); }
 .btn-teal { background: var(--teal); color: #ffffff; }
+.btn-danger { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); }
 .btn-ghost { background: var(--surface-alt); border-color: var(--border); color: var(--ink); }
 .btn-icon { min-width: 44px; width: 44px; padding: 0; }
 .btn-sm { min-height: 36px; padding: 0 12px; font-size: 0.8rem; }
@@ -559,6 +560,39 @@ input, textarea, select {
 .todo-list li { margin-bottom: 6px; }
 
 .status-actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.edit-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.edit-form input,
+.edit-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
 
 .resched-box {
   border-top: 1px solid var(--border);

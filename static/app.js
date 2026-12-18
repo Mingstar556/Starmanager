@@ -147,8 +147,8 @@ function renderQueue() {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn btn-primary btn-sm";
-      btn.textContent = "Plan 1 Here";
-      btn.addEventListener("click", () => planForDay(state.selectedDate, btn));
+      btn.textContent = "Plan Here";
+      btn.addEventListener("click", () => planForDay(state.selectedDate));
       box.appendChild(btn);
       list.appendChild(box);
     } else {
@@ -204,8 +204,23 @@ function openModal(item) {
     ul.appendChild(li);
   }
   $("reschedFeedback").textContent = "";
+  $("editForm").classList.add("hidden");
   $("detailModal").classList.remove("hidden");
   $("closeModal").focus();
+}
+
+function openEditForm() {
+  const item = state.selectedItem;
+  if (!item) return;
+  $("editDate").value = item.scheduled_date;
+  $("editTime").value = item.scheduled_time;
+  $("editTitle").value = item.title;
+  $("editTopic").value = item.topic;
+  $("editHook").value = item.hook;
+  $("editScript").value = item.script;
+  $("editDesc").value = item.description;
+  $("editTodo").value = (item.todo_steps || []).join("\n");
+  $("editForm").classList.remove("hidden");
 }
 
 function closeModal() {
@@ -213,20 +228,19 @@ function closeModal() {
   state.selectedItem = null;
 }
 
-async function planForDay(ds, btn) {
-  btn.disabled = true;
-  btn.textContent = "Planning...";
-  try {
-    await api("/api/agents/plan", {
-      method: "POST",
-      body: JSON.stringify({ count: 1, focus: `content for ${ds}` }),
-    });
-    state.selectedDate = null;
-    await refresh();
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Plan 1 Here";
-  }
+async function planForDay(ds) {
+  $("createDate").value = ds;
+  $("createTime").value = "18:30";
+  $("createTitle").value = "";
+  $("createTopic").value = "";
+  $("createHook").value = "";
+  $("createScript").value = "";
+  $("createModal").classList.remove("hidden");
+  $("createTitle").focus();
+}
+
+function closeCreateModal() {
+  $("createModal").classList.add("hidden");
 }
 
 async function refresh() {
@@ -299,8 +313,73 @@ $("globalChatForm").addEventListener("submit", async (e) => {
 
 $("closeModal").addEventListener("click", closeModal);
 $("modalBackdrop").addEventListener("click", closeModal);
+$("closeCreateModal").addEventListener("click", closeCreateModal);
+$("createBackdrop").addEventListener("click", closeCreateModal);
+$("cancelCreateBtn").addEventListener("click", closeCreateModal);
+
+$("editItemBtn").addEventListener("click", openEditForm);
+$("cancelEditBtn").addEventListener("click", () => $("editForm").classList.add("hidden"));
+
+$("editForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.selectedItem) return;
+  const todoLines = $("editTodo").value.split("\n").map((s) => s.trim()).filter(Boolean);
+  await api(`/api/content/${state.selectedItem.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      scheduled_date: $("editDate").value,
+      scheduled_time: $("editTime").value,
+      title: $("editTitle").value.trim(),
+      topic: $("editTopic").value.trim(),
+      hook: $("editHook").value.trim(),
+      script: $("editScript").value,
+      description: $("editDesc").value,
+      todo_steps: todoLines,
+    }),
+  });
+  $("editForm").classList.add("hidden");
+  await refresh();
+});
+
+$("deleteItemBtn").addEventListener("click", async () => {
+  if (!state.selectedItem) return;
+  const id = state.selectedItem.id;
+  await api(`/api/content/${id}`, { method: "DELETE" });
+  closeModal();
+  await refresh();
+});
+
+document.getElementById("createForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $("submitCreateBtn");
+  btn.disabled = true;
+  btn.textContent = "Saving...";
+  try {
+    await api("/api/content", {
+      method: "POST",
+      body: JSON.stringify({
+        scheduled_date: $("createDate").value,
+        scheduled_time: $("createTime").value,
+        title: $("createTitle").value.trim(),
+        topic: $("createTopic").value.trim(),
+        hook: $("createHook").value.trim(),
+        script: $("createScript").value.trim(),
+      }),
+    });
+    closeCreateModal();
+    state.selectedDate = null;
+    await refresh();
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Save Plan";
+  }
+});
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !$("detailModal").classList.contains("hidden")) closeModal();
+  if (e.key === "Escape") {
+    if (!$("detailModal").classList.contains("hidden")) closeModal();
+    if (!$("createModal").classList.contains("hidden")) closeCreateModal();
+  }
 });
 
 document.querySelectorAll("[data-status]").forEach((btn) => {

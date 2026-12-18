@@ -21,6 +21,7 @@ from agents import (
 )
 from db import (
     add_agent_log,
+    delete_content_item,
     get_content_item,
     list_content_items,
     list_users,
@@ -98,6 +99,9 @@ def item_buttons(item_id: int) -> list[list[dict[str, Any]]]:
         ],
         [
             {"text": "💬 Custom Reschedule", "callback_data": f"item:resched_ask:{item_id}"},
+            {"text": "🗑️ Delete", "callback_data": f"item:delete:{item_id}"},
+        ],
+        [
             {"text": "📅 Full Calendar", "callback_data": "plan:list"},
         ],
     ]
@@ -185,32 +189,38 @@ class TelegramBot:
             await self.send_message(chat_id, "Send me text or tap a button below 👇")
             return
 
-        if text.startswith("/start"):
-            await self._cmd_start(chat_id, user)
-        elif text.startswith("/plan"):
-            await self._cmd_plan(chat_id, user)
-        elif text.startswith("/write"):
-            await self._cmd_write(chat_id, user, text[6:].strip())
-        elif text.startswith("/trends"):
-            await self._cmd_trends(chat_id, user)
-        elif text.startswith("/calendar"):
-            await self._cmd_calendar(chat_id)
-        elif text.startswith("/meal"):
-            await self.send_message(chat_id, "🍽️ Quick check — have you eaten yet?", meal_buttons())
-        elif text.startswith("/ask"):
-            await self._send_random_question(chat_id)
-        elif text.startswith("/help"):
-            await self.send_message(
-                chat_id,
-                "🤖 *StarManager Commands*\n"
-                "/plan — Agents research trends & plan 2 TikToks/week\n"
-                "/write — Plan your own date & topic (e.g. /write Friday desk setup)\n"
-                "/trends — Live social media trend scan\n"
-                "/calendar — View planned & future TikTok slots\n"
-                "/ask — Answer a quick idea prompt\n"
-                "/meal — Meal check-in\n\n"
-                "Or tell me if you're busy (e.g. *'really busy, move to weekend'*) and I'll reschedule!",
-            )
+        if text.startswith("/"):
+            head, _, rest = text.partition(" ")
+            cmd = head.split("@")[0].lower()
+            arg = rest.strip()
+            if cmd == "/start":
+                await self._cmd_start(chat_id, user)
+            elif cmd == "/plan":
+                await self._cmd_plan(chat_id, user)
+            elif cmd == "/write":
+                await self._cmd_write(chat_id, user, arg)
+            elif cmd == "/trends":
+                await self._cmd_trends(chat_id, user)
+            elif cmd == "/calendar":
+                await self._cmd_calendar(chat_id)
+            elif cmd == "/meal":
+                await self.send_message(chat_id, "🍽️ Quick check — have you eaten yet?", meal_buttons())
+            elif cmd == "/ask":
+                await self._send_random_question(chat_id)
+            elif cmd == "/help":
+                await self.send_message(
+                    chat_id,
+                    "🤖 *StarManager Commands*\n"
+                    "/plan — Agents research trends & plan 2 TikToks/week\n"
+                    "/write — Plan your own date & topic (e.g. /write Dec 25 desk setup)\n"
+                    "/trends — Live social media trend scan\n"
+                    "/calendar — View planned & future TikTok slots\n"
+                    "/ask — Answer a quick idea prompt\n"
+                    "/meal — Meal check-in\n\n"
+                    "Or tell me if you're busy (e.g. *'really busy, move to weekend'*) and I'll reschedule!",
+                )
+            else:
+                await self._handle_free_text(chat_id, user, text)
         else:
             await self._handle_free_text(chat_id, user, text)
 
@@ -443,6 +453,10 @@ class TelegramBot:
             elif action == "done":
                 update_content_item(item_id, status="posted")
                 await self.send_message(chat_id, f"🎉 Marked *{item['title']}* as POSTED!", item_buttons(item_id))
+            elif action == "delete":
+                delete_content_item(item_id)
+                add_agent_log(chat_id, "Telegram", f"Deleted '{item['title']}'")
+                await self.send_message(chat_id, f"🗑️ Deleted *{item['title']}* from your Calendar.")
             elif action == "film":
                 update_content_item(item_id, status="filming")
                 await self.send_message(chat_id, f"🎬 Nice! *{item['title']}* is now in FILMING.", item_buttons(item_id))

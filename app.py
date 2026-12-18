@@ -12,10 +12,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from agents import format_item_telegram, planner, researcher, run_agent_pipeline
+from agents import PEAK_SLOTS, format_item_telegram, planner, researcher, run_agent_pipeline, writer
 from db import (
     BASE_DIR,
     add_agent_log,
+    add_content_item,
+    delete_content_item,
     get_content_item,
     get_primary_chat_id,
     init_db,
@@ -45,6 +47,29 @@ class RescheduleRequest(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=500)
     item_id: int | None = None
+
+
+class CreateContentRequest(BaseModel):
+    scheduled_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    scheduled_time: str = "18:30"
+    title: str = ""
+    topic: str = ""
+    hook: str = ""
+    script: str = ""
+    description: str = ""
+    todo_steps: list[str] = Field(default_factory=list)
+
+
+class EditContentRequest(BaseModel):
+    scheduled_date: str | None = None
+    scheduled_time: str | None = None
+    title: str | None = None
+    topic: str | None = None
+    hook: str | None = None
+    script: str | None = None
+    description: str | None = None
+    todo_steps: list[str] | None = None
+    status: str | None = None
 
 
 @asynccontextmanager
@@ -141,12 +166,97 @@ async def trigger_plan(req: PlanRequest) -> dict[str, Any]:
     return {"created": created}
 
 
+@app.post("/api/content")
+async def create_content(req: CreateContentRequest) -> dict[str, Any]:
+    """Create a user-planned video on an exact date; AI fills any blank script fields."""
+    from datetime import date as date_cls
+
+    chat_id = get_primary_chat_id()
+    users = list_users()
+    user = users[0] if users else {}
+    niche = user.get("niche", "creator lifestyle & tech hacks")
+    vibe = user.get("vibe", "fast, authentic, storytelling")
+    duration_pref = user.get("duration_pref", "30-45s")
+
+    wd = date_cls.fromisoformat(req.scheduled_date).weekday()
+    default_time, reason = PEAK_SLOTS[wd]
+    sched_time = req.scheduled_time.strip() or default_time
+
+    if req.script.strip() and req.title.strip():
+        packet: dict[str, Any] = {
+            "title": req.title.strip(),
+            "topic": req.topic.strip() or req.title.strip(),
+            "hook": req.hook.strip() or "Hook in first 3 seconds",
+            "script": req.script.strip(),
+            "description": req.description.strip() or f"{req.title.strip()} #tiktok #fyp",
+            "todo_steps": req.todo_steps or ["Film 9:16 vertical", "Add captions & publish"],
+            "algorithm_reason": f"Manual plan -> {reason}",
+            "trend_source": "Manual Calendar Plan",
+        }
+    else:
+        focus = req.topic.strip() or req.title.strip()
+        if focus:
+            trend = {
+                "topic": focus,
+                "angle": f"User-planned video for {req.scheduled_date}",
+                "source": "Your Calendar Plan",
+                "signal": "Creator-chosen topic + peak slot",
+            }
+        else:
+            trend = (await researcher.fetch_trends(niche=niche, limit=1))[0]
+        packet = await writer.write_packet(trend, niche, vibe, duration_pref, reason)
+        if req.title.strip():
+            packet["title"] = req.title.strip()
+        if req.topic.strip():
+            packet["topic"] = req.topic.strip()
+        if req.hook.strip():
+            packet["hook"] = req.hook.strip()
+        if req.description.strip():
+            packet["description"] = req.description.strip()
+        if req.todo_steps:
+            packet["todo_steps"] = req.todo_steps
+
+    packet.update(
+        {
+            "chat_id": chat_id,
+            "scheduled_date": req.scheduled_date,
+            "scheduled_time": sched_time,
+            "status": "planned",
+        }
+    )
+    item_id = add_content_item(packet)
+    created = get_content_item(item_id)
+    add_agent_log(chat_id, "Calendar", f"Planned '{created['title']}' on {req.scheduled_date} {sched_time}")
+    for u in users:
+        await bot.send_message(u["chat_id"], format_item_telegram(created), item_buttons(created["id"]))
+    return {"item": created}
+
+
 @app.get("/api/content/{item_id}")
 async def get_item(item_id: int) -> dict[str, Any]:
     item = get_content_item(item_id)
     if not item:
         raise HTTPException(status_code=404, detail="Content item not found")
     return item
+
+
+@app.patch("/api/content/{item_id}")
+async def edit_item(item_id: int, req: EditContentRequest) -> dict[str, Any]:
+    fields = {k: v for k, v in req.model_dump().items() if v is not None}
+    updated = update_content_item(item_id, **fields)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Content item not found")
+    add_agent_log(updated.get("chat_id", 0), "Calendar", f"Edited '{updated['title']}' ({updated['scheduled_date']})")
+    return {"item": updated}
+
+
+@app.delete("/api/content/{item_id}")
+async def remove_item(item_id: int) -> dict[str, Any]:
+    item = get_content_item(item_id)
+    if not item or not delete_content_item(item_id):
+        raise HTTPException(status_code=404, detail="Content item not found")
+    add_agent_log(item.get("chat_id", 0), "Calendar", f"Deleted '{item['title']}'")
+    return {"deleted": item_id}
 
 
 @app.patch("/api/content/{item_id}/status")
