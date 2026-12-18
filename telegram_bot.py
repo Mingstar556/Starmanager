@@ -49,6 +49,11 @@ def get_token() -> str:
     return os.getenv("TELEGRAMBOT_TOKEN", "").strip()
 
 
+def get_public_url() -> str:
+    """Return HTTPS public URL from PUBLIC_URL or Render's RENDER_EXTERNAL_URL."""
+    return (os.getenv("PUBLIC_URL", "").strip() or os.getenv("RENDER_EXTERNAL_URL", "").strip())
+
+
 def default_buttons(include_webapp: bool = True) -> list[list[dict[str, Any]]]:
     """Always return custom inline buttons; attach web_app button only on HTTPS."""
     rows: list[list[dict[str, Any]]] = [
@@ -61,7 +66,7 @@ def default_buttons(include_webapp: bool = True) -> list[list[dict[str, Any]]]:
             {"text": "🎲 Ask Me Idea", "callback_data": "ask:next"},
         ],
     ]
-    public_url = os.getenv("PUBLIC_URL", "").strip()
+    public_url = get_public_url()
     if include_webapp and public_url.startswith("https://"):
         rows.append([{"text": "🗓️ Open Calendar Mini App", "web_app": {"url": public_url}}])
     return rows
@@ -95,7 +100,7 @@ def item_buttons(item_id: int) -> list[list[dict[str, Any]]]:
             {"text": "📅 Full Calendar", "callback_data": "plan:list"},
         ],
     ]
-    public_url = os.getenv("PUBLIC_URL", "").strip()
+    public_url = get_public_url()
     if public_url.startswith("https://"):
         rows.append([{"text": "🗓️ Open Mini App", "web_app": {"url": public_url}}])
     return rows
@@ -125,6 +130,12 @@ class TelegramBot:
         if res.get("ok"):
             self.connected = True
             self.bot_username = res["result"].get("username", self.bot_username)
+            public_url = get_public_url()
+            if public_url.startswith("https://"):
+                await self.api_call(
+                    "setChatMenuButton",
+                    {"menu_button": {"type": "web_app", "text": "Calendar", "web_app": {"url": public_url}}},
+                )
         return res
 
     async def send_message(
@@ -209,7 +220,7 @@ class TelegramBot:
                 duration_pref=user["duration_pref"],
                 count=2,
             )
-        public_url = os.getenv("PUBLIC_URL", "").strip()
+        public_url = get_public_url()
         mini_hint = f"\n🌐 Mini App: {public_url}" if public_url else ""
         await self.send_message(
             chat_id,
