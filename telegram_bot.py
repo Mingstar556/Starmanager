@@ -474,7 +474,25 @@ class TelegramBot:
                         if 0 <= (now_min - target_min) <= 5 and mark_slot_sent(chat_id, slot_key, today_str):
                             await self.send_message(chat_id, prompt, meal_buttons())
 
-                    # 3) Daytime agent updates & discovery question.
+                    # 3) Auto-plan weekly 2-video batch if active queue < 2, notify + ask user.
+                    active_items = [i for i in list_content_items(chat_id) if i["status"] != "posted"]
+                    if len(active_items) < 2 and mark_slot_sent(chat_id, "auto_plan", today_str):
+                        created = await run_agent_pipeline(
+                            chat_id,
+                            niche=user["niche"],
+                            vibe=user["vibe"],
+                            duration_pref=user["duration_pref"],
+                            count=2 - len(active_items),
+                        )
+                        await self.send_message(
+                            chat_id,
+                            f"🧠 *New Content Plan Ready* ({len(created)} video(s) added to your Calendar)\n"
+                            "Tap any video below to approve, film, or reschedule — or tell me what to change!",
+                        )
+                        for item in created:
+                            await self.send_message(chat_id, format_item_telegram(item), item_buttons(item["id"]))
+
+                    # 4) Daytime agent updates & discovery question.
                     for slot_key, h, m in CONTENT_SLOTS:
                         target_min = h * 60 + m
                         if 0 <= (now_min - target_min) <= 5 and mark_slot_sent(chat_id, slot_key, today_str):

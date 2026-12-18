@@ -128,9 +128,16 @@ async def trigger_plan(req: PlanRequest) -> dict[str, Any]:
         count=req.count,
         custom_focus=req.focus.strip(),
     )
-    if chat_id and bot.connected:
+    users = list_users()
+    for u in users:
+        uid = u["chat_id"]
+        await bot.send_message(
+            uid,
+            f"📅 *Content Plan Updated* — {len(created)} new TikTok(s) added to your Calendar.\n"
+            "Does this lineup look good, or want to tweak/reschedule?",
+        )
         for item in created:
-            await bot.send_message(chat_id, format_item_telegram(item), item_buttons(item["id"]))
+            await bot.send_message(uid, format_item_telegram(item), item_buttons(item["id"]))
     return {"created": created}
 
 
