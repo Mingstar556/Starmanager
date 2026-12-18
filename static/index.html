@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" id="themeColorMeta" content="#0b0c10" />
+  <meta name="color-scheme" content="dark light" />
+  <title>StarManager — Content Calendar</title>
+  <script>
+    (function () {
+      var saved = localStorage.getItem("sm_theme") || "dark";
+      document.documentElement.setAttribute("data-theme", saved);
+      var meta = document.getElementById("themeColorMeta");
+      if (meta) meta.setAttribute("content", saved === "light" ? "#f6f6f4" : "#0b0c10");
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Content Calendar</h1>
+        <p class="subtitle">
+          <span class="dot dot-live" aria-hidden="true"></span>
+          <span id="agentSummary">@Starmanager007_bot · Live</span>
+        </p>
+      </div>
+      <div class="top-actions">
+        <button id="themeToggle" class="btn btn-ghost btn-icon" type="button" aria-label="Switch color theme" aria-pressed="true">
+          <svg id="iconSun" class="svg-icon hidden" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg id="iconMoon" class="svg-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+        <button id="planBtn" class="btn btn-primary" type="button">
+          <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"></path>
+          </svg>
+          <span>Plan 2</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="status-strip" aria-label="Schedule Summary">
+      <div class="stat-pill" id="cadenceStat">0 queued · 2/wk TikTok</div>
+      <div class="stat-pill" id="nicheStat">Focus: creator</div>
+    </section>
+
+    <main class="layout">
+      <section class="card calendar-card" aria-label="Monthly Content Calendar">
+        <div class="cal-head">
+          <div class="cal-nav-group">
+            <button id="prevMonth" class="btn btn-ghost btn-icon" type="button" aria-label="Previous month">
+              <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+            </button>
+            <h2 id="monthLabel">Month Year</h2>
+            <button id="nextMonth" class="btn btn-ghost btn-icon" type="button" aria-label="Next month">
+              <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+            </button>
+          </div>
+          <button id="todayBtn" class="btn btn-ghost btn-sm" type="button">Today</button>
+        </div>
+
+        <div class="weekdays" aria-hidden="true">
+          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+        </div>
+        <div id="calendarGrid" class="cal-grid" role="grid" aria-label="Calendar days"></div>
+
+        <div class="legend" aria-label="Calendar legend">
+          <span><i class="swatch swatch-planned" aria-hidden="true"></i> Planned</span>
+          <span><i class="swatch swatch-filming" aria-hidden="true"></i> Filming</span>
+          <span><i class="swatch swatch-rescheduled" aria-hidden="true"></i> Moved</span>
+          <span><i class="swatch swatch-posted" aria-hidden="true"></i> Posted</span>
+          <span><i class="swatch swatch-peak" aria-hidden="true"></i> FYP Peak</span>
+        </div>
+      </section>
+
+      <aside class="side-col">
+        <section class="card">
+          <div class="card-head">
+            <h2 id="queueHeading">Upcoming Queue</h2>
+            <button id="showAllBtn" class="btn-link hidden" type="button">Show all</button>
+          </div>
+          <div id="upcomingList" class="queue-list"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Message AI</h2>
+            <span class="muted-sm">Reschedule or pitch</span>
+          </div>
+          <form id="globalChatForm" class="chat-form">
+            <label class="sr-only" for="globalChatInput">Message AI agent</label>
+            <input id="globalChatInput" type="text" enterkeyhint="send" placeholder="Busy this week, push next video..." required />
+            <button class="btn btn-secondary" type="submit">Send</button>
+          </form>
+          <p id="chatFeedback" class="feedback" aria-live="polite"></p>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <h2>Agent Log</h2>
+            <span class="muted-sm">Auto-sync 15s</span>
+          </div>
+          <ul id="agentLogs" class="log-list"></ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <article class="modal-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <header class="modal-head">
+        <div class="modal-title-wrap">
+          <span id="modalBadge" class="badge">PLANNED</span>
+          <h2 id="modalTitle">Video Title</h2>
+          <p id="modalSlot" class="muted-sm">Date and time</p>
+        </div>
+        <button id="closeModal" class="btn btn-ghost btn-icon" type="button" aria-label="Close detail sheet">
+          <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+        </button>
+      </header>
+
+      <div class="modal-body">
+        <div class="meta-box">
+          <strong>TikTok Algorithm Fit</strong>
+          <p id="modalAlgo"></p>
+        </div>
+
+        <div class="detail-block">
+          <h3>Topic</h3>
+          <p id="modalTopic"></p>
+        </div>
+
+        <div class="detail-block">
+          <h3>0-3s Hook</h3>
+          <p id="modalHook" class="hook-line"></p>
+        </div>
+
+        <div class="detail-block">
+          <h3>Script</h3>
+          <pre id="modalScript" class="script-box"></pre>
+        </div>
+
+        <div class="detail-block">
+          <h3>Description &amp; Hashtags</h3>
+          <pre id="modalDesc" class="script-box"></pre>
+        </div>
+
+        <div class="detail-block">
+          <h3>What To Do</h3>
+          <ul id="modalTodo" class="todo-list"></ul>
+        </div>
+
+        <div class="status-actions">
+          <button class="btn btn-ghost" data-status="filming" type="button">
+            <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"></path>
+              <rect x="2" y="6" width="14" height="12" rx="2"></rect>
+            </svg>
+            <span>Filming</span>
+          </button>
+          <button class="btn btn-teal" data-status="posted" type="button">
+            <svg class="svg-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+            <span>Mark Posted</span>
+          </button>
+        </div>
+
+        <section class="resched-box">
+          <h3>Busy? Move this video</h3>
+          <div class="chip-row">
+            <button class="chip" data-msg="Really busy today, move 2 days" type="button">+2 Days</button>
+            <button class="chip" data-msg="Super busy, move to weekend" type="button">Weekend</button>
+            <button class="chip" data-msg="Really busy, push to next week" type="button">Next Week</button>
+          </div>
+          <form id="reschedForm" class="chat-form">
+            <label class="sr-only" for="reschedInput">Reschedule instruction</label>
+            <input id="reschedInput" type="text" enterkeyhint="send" placeholder="Move to Friday night..." required />
+            <button class="btn btn-primary" type="submit">Move</button>
+          </form>
+          <p id="reschedFeedback" class="feedback" aria-live="polite"></p>
+        </section>
+      </div>
+    </article>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
