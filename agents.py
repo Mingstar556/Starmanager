@@ -441,6 +441,94 @@ async def run_agent_pipeline(
     return created
 
 
+def parse_write_input(text: str) -> tuple[str, str, str, str]:
+    """Parse '/write <date> <topic>' into (YYYY-MM-DD, HH:MM, algorithm_reason, topic)."""
+    raw = text.strip()
+    today = now_local().date()
+    target_date: date | None = None
+    cleaned = raw
+
+    iso_match = re.search(r"\b(\d{4}-\d{2}-\d{2})\b", raw)
+    if iso_match:
+        try:
+            target_date = date.fromisoformat(iso_match.group(1))
+            cleaned = (raw[: iso_match.start()] + raw[iso_match.end() :]).strip()
+        except ValueError:
+            target_date = None
+
+    if target_date is None:
+        lower = raw.lower()
+        day_map = {
+            "monday": 0, "mon": 0, "tuesday": 1, "tue": 1, "wednesday": 2, "wed": 2,
+            "thursday": 3, "thu": 3, "friday": 4, "fri": 4, "saturday": 5, "sat": 5,
+            "sunday": 6, "sun": 6,
+        }
+        if re.search(r"\btomorrow\b", lower):
+            target_date = today + timedelta(days=1)
+            cleaned = re.sub(r"\btomorrow\b", "", raw, flags=re.IGNORECASE).strip()
+        elif re.search(r"\btoday\b", lower):
+            target_date = today
+            cleaned = re.sub(r"\btoday\b", "", raw, flags=re.IGNORECASE).strip()
+        elif re.search(r"\bweekend\b", lower):
+            target_date = today + timedelta(days=(5 - today.weekday()) % 7 or 7)
+            cleaned = re.sub(r"\b(this|next)?\s*weekend\b", "", raw, flags=re.IGNORECASE).strip()
+        else:
+            for name, wd in day_map.items():
+                m = re.search(rf"\b(?:next\s+)?{name}\b", lower)
+                if m:
+                    target_date = today + timedelta(days=(wd - today.weekday()) % 7 or 7)
+                    cleaned = (raw[: m.start()] + raw[m.end() :]).strip()
+                    break
+
+    if target_date is None:
+        target_date = today + timedelta(days=1)
+
+    topic = re.sub(r"^[,:\-\s]+", "", cleaned).strip()
+    sched_time, reason = PEAK_SLOTS[target_date.weekday()]
+    return target_date.isoformat(), sched_time, reason, topic
+
+
+async def create_custom_content(
+    chat_id: int,
+    raw_input: str,
+    niche: str = "creator lifestyle & tech hacks",
+    vibe: str = "fast, authentic, storytelling",
+    duration_pref: str = "30-45s",
+) -> dict[str, Any]:
+    """Create a full TikTok script & checklist for a user-chosen date and optional topic."""
+    sched_date, sched_time, slot_reason, topic = parse_write_input(raw_input)
+    if not topic:
+        trends = await researcher.fetch_trends(niche=niche, limit=1)
+        trend = trends[0]
+    else:
+        trend = {
+            "topic": topic,
+            "angle": f"Custom creator plan for {sched_date} in {niche}.",
+            "source": "Your /write Plan",
+            "signal": "Creator-chosen topic + peak slot timing",
+        }
+
+    packet = await writer.write_packet(
+        trend=trend,
+        niche=niche,
+        vibe=vibe,
+        duration_pref=duration_pref,
+        slot_reason=slot_reason,
+    )
+    packet.update(
+        {
+            "chat_id": chat_id,
+            "scheduled_date": sched_date,
+            "scheduled_time": sched_time,
+            "status": "planned",
+        }
+    )
+    item_id = add_content_item(packet)
+    packet["id"] = item_id
+    add_agent_log(chat_id, writer.name, f"/write planned '{packet['title']}' for {sched_date} {sched_time}")
+    return packet
+
+
 def pick_random_question() -> dict[str, Any]:
     """Return a useful creator preference question with quick-pick options."""
     return random.choice(DISCOVERY_QUESTIONS)

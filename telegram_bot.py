@@ -12,6 +12,7 @@ import httpx
 
 from agents import (
     DISCOVERY_QUESTIONS,
+    create_custom_content,
     format_item_telegram,
     pick_random_question,
     planner,
@@ -188,6 +189,8 @@ class TelegramBot:
             await self._cmd_start(chat_id, user)
         elif text.startswith("/plan"):
             await self._cmd_plan(chat_id, user)
+        elif text.startswith("/write"):
+            await self._cmd_write(chat_id, user, text[6:].strip())
         elif text.startswith("/trends"):
             await self._cmd_trends(chat_id, user)
         elif text.startswith("/calendar"):
@@ -201,6 +204,7 @@ class TelegramBot:
                 chat_id,
                 "🤖 *StarManager Commands*\n"
                 "/plan — Agents research trends & plan 2 TikToks/week\n"
+                "/write — Plan your own date & topic (e.g. /write Friday desk setup)\n"
                 "/trends — Live social media trend scan\n"
                 "/calendar — View planned & future TikTok slots\n"
                 "/ask — Answer a quick idea prompt\n"
@@ -258,6 +262,41 @@ class TelegramBot:
                 item_buttons(item["id"]),
             )
 
+    async def _cmd_write(self, chat_id: int, user: dict[str, Any], arg: str) -> None:
+        if not arg:
+            update_user_fields(chat_id, pending_action="write", pending_item_id=None)
+            await self.send_message(
+                chat_id,
+                "✍️ *Custom Content Plan*\n"
+                "Send me the *date* and *topic* (e.g. `2026-12-24 AI desk setup` or `Friday morning routine`), "
+                "or pick a quick date below:",
+                [
+                    [
+                        {"text": "📅 Tomorrow", "callback_data": "write:tomorrow"},
+                        {"text": "📅 This Weekend", "callback_data": "write:weekend"},
+                    ],
+                    [
+                        {"text": "📅 Next Monday", "callback_data": "write:monday"},
+                        {"text": "📅 My Calendar", "callback_data": "plan:list"},
+                    ],
+                ],
+            )
+            return
+        update_user_fields(chat_id, pending_action="", pending_item_id=None)
+        item = await create_custom_content(
+            chat_id=chat_id,
+            raw_input=arg,
+            niche=user["niche"],
+            vibe=user["vibe"],
+            duration_pref=user["duration_pref"],
+        )
+        await self.send_message(
+            chat_id,
+            f"✨ Planned on your Calendar for *{item['scheduled_date']} {item['scheduled_time']}*!\n\n"
+            + format_item_telegram(item),
+            item_buttons(item["id"]),
+        )
+
     async def _cmd_trends(self, chat_id: int, user: dict[str, Any]) -> None:
         trends = await researcher.fetch_trends(user["niche"], limit=4)
         lines = "\n\n".join(
@@ -310,6 +349,10 @@ class TelegramBot:
         lower = text.lower()
         pending_action = user.get("pending_action") or ""
         pending_item_id = user.get("pending_item_id")
+
+        if pending_action == "write":
+            await self._cmd_write(chat_id, user, text)
+            return
 
         if pending_action == "reschedule" and pending_item_id:
             item = get_content_item(int(pending_item_id))
@@ -371,6 +414,9 @@ class TelegramBot:
             await self._cmd_trends(chat_id, user)
         elif data == "plan:list":
             await self._cmd_calendar(chat_id)
+        elif data.startswith("write:"):
+            day_arg = data.split(":", 1)[1]
+            await self._cmd_write(chat_id, user, day_arg)
         elif data == "ask:next":
             await self._send_random_question(chat_id)
         elif data.startswith("pref:"):

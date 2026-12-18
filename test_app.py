@@ -15,13 +15,16 @@ os.environ["DB_PATH"] = str(TMP_DB)
 from fastapi.testclient import TestClient  # noqa: E402
 
 import app as app_mod  # noqa: E402
+from agents import parse_write_input  # noqa: E402
 from telegram_bot import default_buttons, meal_buttons, MEAL_SLOTS  # noqa: E402
 
 
 def run_checks() -> None:
-    # Verify meal slots match 08:00, 12:00, 19:30.
+    # Verify meal slots match 08:00, 12:00, 19:30 and /write parser.
     times = [(h, m) for _, h, m, _ in MEAL_SLOTS]
     assert times == [(8, 0), (12, 0), (19, 30)], f"Unexpected meal times: {times}"
+    d, t, _, topic = parse_write_input("2026-12-25 Holiday desk setup")
+    assert d == "2026-12-25" and t == "19:30" and topic == "Holiday desk setup"
     assert len(default_buttons(include_webapp=False)) >= 2
     assert len(meal_buttons()) >= 2
 
