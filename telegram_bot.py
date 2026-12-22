@@ -68,9 +68,12 @@ def default_buttons(include_webapp: bool = True) -> list[list[dict[str, Any]]]:
             {"text": "🎲 Ask Me Idea", "callback_data": "ask:next"},
         ],
     ]
-    public_url = get_public_url()
+    public_url = get_public_url().rstrip("/")
     if include_webapp and public_url.startswith("https://"):
-        rows.append([{"text": "🗓️ Open Calendar Mini App", "web_app": {"url": public_url}}])
+        rows.append([
+            {"text": "🗓️ Calendar Mini App", "web_app": {"url": public_url}},
+            {"text": "📋 Sheet Mini App", "web_app": {"url": f"{public_url}/sheet/"}},
+        ])
     return rows
 
 
@@ -105,9 +108,12 @@ def item_buttons(item_id: int) -> list[list[dict[str, Any]]]:
             {"text": "📅 Full Calendar", "callback_data": "plan:list"},
         ],
     ]
-    public_url = get_public_url()
+    public_url = get_public_url().rstrip("/")
     if public_url.startswith("https://"):
-        rows.append([{"text": "🗓️ Open Mini App", "web_app": {"url": public_url}}])
+        rows.append([
+            {"text": "🗓️ Calendar", "web_app": {"url": public_url}},
+            {"text": "📋 Sheet", "web_app": {"url": f"{public_url}/sheet/"}},
+        ])
     return rows
 
 
@@ -203,6 +209,19 @@ class TelegramBot:
                 await self._cmd_trends(chat_id, user)
             elif cmd == "/calendar":
                 await self._cmd_calendar(chat_id)
+            elif cmd == "/sheet":
+                public_url = get_public_url().rstrip("/")
+                if public_url.startswith("https://"):
+                    await self.send_message(
+                        chat_id,
+                        "📋 *Name & Check Sheet*\nTap below to open the Sheet Mini App.",
+                        [[
+                            {"text": "📋 Open Sheet", "web_app": {"url": f"{public_url}/sheet/"}},
+                            {"text": "🗓️ Open Calendar", "web_app": {"url": public_url}},
+                        ]],
+                    )
+                else:
+                    await self.send_message(chat_id, "📋 Sheet Mini App needs an HTTPS `PUBLIC_URL`. Local: `http://localhost:7860/sheet/`")
             elif cmd == "/meal":
                 await self.send_message(chat_id, "🍽️ Quick check — have you eaten yet?", meal_buttons())
             elif cmd == "/ask":
@@ -215,6 +234,7 @@ class TelegramBot:
                     "/write — Plan your own date & topic (e.g. /write Dec 25 desk setup)\n"
                     "/trends — Live social media trend scan\n"
                     "/calendar — View planned & future TikTok slots\n"
+                    "/sheet — Open Name & Check Sheet Mini App\n"
                     "/ask — Answer a quick idea prompt\n"
                     "/meal — Meal check-in\n\n"
                     "Or tell me if you're busy (e.g. *'really busy, move to weekend'*) and I'll reschedule!",

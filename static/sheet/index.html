@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Local Sheet</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="title-wrap">
+        <div class="sheet-icon" aria-hidden="true"></div>
+        <input
+          id="sheetTitle"
+          class="sheet-title"
+          type="text"
+          value="My Name Sheet"
+          aria-label="Sheet title"
+          spellcheck="false"
+        />
+        <span id="saveStatus" class="save-status">Saved locally</span>
+      </div>
+
+      <div class="toolbar">
+        <button id="addRowBtn" class="btn btn-primary" type="button">+ Row</button>
+        <button id="addColBtn" class="btn" type="button">+ Check Column</button>
+        <button id="clearChecksBtn" class="btn" type="button">Clear Checks</button>
+        <button id="exportCsvBtn" class="btn" type="button">Export CSV</button>
+        <button id="themeBtn" class="btn btn-icon" type="button" title="Toggle Dark / Light Mode" aria-label="Toggle theme">
+          ☀
+        </button>
+      </div>
+    </header>
+
+    <div class="filter-bar">
+      <input
+        id="searchInput"
+        class="search-input"
+        type="search"
+        placeholder="Search name..."
+        aria-label="Search names"
+      />
+      <div class="stats" id="statsText">0 names · 0 checked</div>
+    </div>
+
+    <main class="sheet-container">
+      <table id="sheetTable" class="sheet-table">
+        <thead id="sheetHead"></thead>
+        <tbody id="sheetBody"></tbody>
+      </table>
+    </main>
+
+    <footer class="bottom-bar">
+      <button id="addRowBottomBtn" class="add-row-link" type="button">+ Add another row</button>
+      <div class="hint">Click any cell to edit · Press Enter for next row · Auto-saved in this browser</div>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -40,9 +40,13 @@ def run_checks() -> None:
         items = cal.json()["items"]
         assert len(items) == 2, f"Expected 2 seeded weekly videos, got {len(items)}"
 
-        # 2) Index HTML serves Calendar Mini App.
+        # 2) Index HTML serves Calendar Mini App & Sheet Mini App.
         page = client.get("/")
         assert page.status_code == 200 and "Content Calendar" in page.text
+        sheet_page = client.get("/sheet/")
+        assert sheet_page.status_code == 200 and "Local Sheet" in sheet_page.text
+        assert client.get("/sheet/style.css").status_code == 200
+        assert client.get("/sheet/app.js").status_code == 200
 
         # 3) Reschedule via natural-language message.
         first_id = items[0]["id"]

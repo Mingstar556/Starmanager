@@ -93,6 +93,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="StarManager", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/sheet", StaticFiles(directory=str(STATIC_DIR / "sheet"), html=True), name="sheet")
 
 
 @app.api_route("/", methods=["GET", "HEAD"])
