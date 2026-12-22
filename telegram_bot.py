@@ -23,6 +23,7 @@ from db import (
     add_agent_log,
     delete_content_item,
     get_content_item,
+    get_sheet_data,
     list_content_items,
     list_users,
     mark_slot_sent,
@@ -210,18 +211,7 @@ class TelegramBot:
             elif cmd == "/calendar":
                 await self._cmd_calendar(chat_id)
             elif cmd == "/sheet":
-                public_url = get_public_url().rstrip("/")
-                if public_url.startswith("https://"):
-                    await self.send_message(
-                        chat_id,
-                        "📋 *Name & Check Sheet*\nTap below to open the Sheet Mini App.",
-                        [[
-                            {"text": "📋 Open Sheet", "web_app": {"url": f"{public_url}/sheet/"}},
-                            {"text": "🗓️ Open Calendar", "web_app": {"url": public_url}},
-                        ]],
-                    )
-                else:
-                    await self.send_message(chat_id, "📋 Sheet Mini App needs an HTTPS `PUBLIC_URL`. Local: `http://localhost:7860/sheet/`")
+                await self._cmd_sheet(chat_id)
             elif cmd == "/meal":
                 await self.send_message(chat_id, "🍽️ Quick check — have you eaten yet?", meal_buttons())
             elif cmd == "/ask":
@@ -341,6 +331,32 @@ class TelegramBot:
                 {"text": "🔄 Refresh Trends", "callback_data": "plan:trends"},
             ], *default_buttons()[1:]],
         )
+
+    async def _cmd_sheet(self, chat_id: int) -> None:
+        sheet = get_sheet_data()
+        if not sheet:
+            body = "No saved sheet data yet."
+        else:
+            title = sheet.get("title") or "My Name Sheet"
+            cols = sheet.get("columns") or []
+            rows = [r for r in (sheet.get("rows") or []) if str(r.get("name", "")).strip()]
+            lines = [f"📋 *{title}* ({len(rows)} names)"]
+            for r in rows[:20]:
+                checks = r.get("checks") or {}
+                done = sum(1 for c in cols if checks.get(c.get("id")))
+                lines.append(f"• {r['name']} — {done}/{len(cols)}")
+            body = "\n".join(lines) if rows else f"📋 *{title}* (0 names yet)"
+
+        public_url = get_public_url().rstrip("/")
+        if public_url.startswith("https://"):
+            buttons = [[
+                {"text": "📋 Open Sheet", "web_app": {"url": f"{public_url}/sheet/"}},
+                {"text": "🗓️ Open Calendar", "web_app": {"url": public_url}},
+            ]]
+        else:
+            body += "\n\nLocal: `http://127.0.0.1:7860/sheet/`"
+            buttons = default_buttons(include_webapp=False)
+        await self.send_message(chat_id, body, buttons)
 
     async def _cmd_calendar(self, chat_id: int) -> None:
         items = list_content_items(chat_id)

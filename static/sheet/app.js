@@ -43,6 +43,7 @@
   }
 
   let state = loadState();
+  let activeFileId = null;
   let filterText = "";
   let saveTimer = null;
 
@@ -52,6 +53,9 @@
   const sheetBodyEl = document.getElementById("sheetBody");
   const statsTextEl = document.getElementById("statsText");
   const searchInputEl = document.getElementById("searchInput");
+  const savedFilesSelectEl = document.getElementById("savedFilesSelect");
+  const saveFileBtn = document.getElementById("saveFileBtn");
+  const deleteFileBtn = document.getElementById("deleteFileBtn");
   const addRowBtn = document.getElementById("addRowBtn");
   const addRowBottomBtn = document.getElementById("addRowBottomBtn");
   const addColBtn = document.getElementById("addColBtn");
@@ -62,14 +66,125 @@
   function saveState() {
     saveStatusEl.textContent = "Saving...";
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
+    saveTimer = setTimeout(async () => {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        saveStatusEl.textContent = "Saved locally";
+      } catch {}
+      try {
+        const res = await fetch("/api/sheet", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(state),
+        });
+        if (activeFileId !== null) {
+          await fetch("/api/sheet/files", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              id: activeFileId,
+              name: state.title || "Untitled Sheet",
+              payload: state,
+            }),
+          });
+        }
+        saveStatusEl.textContent = res.ok ? "Saved to SQL" : "Saved locally";
       } catch {
-        saveStatusEl.textContent = "Save failed";
+        saveStatusEl.textContent = "Saved locally";
       }
-    }, 120);
+    }, 150);
+  }
+
+  async function refreshFileList() {
+    try {
+      const res = await fetch("/api/sheet/files");
+      if (!res.ok) return;
+      const data = await res.json();
+      const files = (data && data.files) || [];
+      savedFilesSelectEl.innerHTML = '<option value="">New / Active Sheet</option>';
+      files.forEach((f) => {
+        const opt = document.createElement("option");
+        opt.value = String(f.id);
+        opt.textContent = f.name;
+        if (activeFileId !== null && f.id === activeFileId) opt.selected = true;
+        savedFilesSelectEl.appendChild(opt);
+      });
+    } catch {}
+  }
+
+  async function saveCurrentAsFile() {
+    const name = (state.title || "Untitled Sheet").trim() || "Untitled Sheet";
+    try {
+      const res = await fetch("/api/sheet/files", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: activeFileId, name, payload: state }),
+      });
+      if (!res.ok) {
+        saveStatusEl.textContent = "Save failed";
+        return;
+      }
+      const data = await res.json();
+      activeFileId = data.file.id;
+      await refreshFileList();
+      saveStatusEl.textContent = `Saved file: ${data.file.name}`;
+    } catch {
+      saveStatusEl.textContent = "Save failed";
+    }
+  }
+
+  async function openSelectedFile(val) {
+    if (!val) {
+      activeFileId = null;
+      return;
+    }
+    try {
+      const res = await fetch(`/api/sheet/files/${encodeURIComponent(val)}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const remote = data.file && data.file.payload;
+      if (remote && Array.isArray(remote.columns) && remote.columns.length > 0) {
+        if (!Array.isArray(remote.rows)) remote.rows = [];
+        if (!remote.theme) remote.theme = "dark";
+        state = remote;
+        activeFileId = data.file.id;
+        document.title = state.title || "Local Sheet";
+        render();
+        saveState();
+        saveStatusEl.textContent = `Loaded: ${data.file.name}`;
+      }
+    } catch {}
+  }
+
+  async function deleteSelectedFile() {
+    if (activeFileId === null) return;
+    if (!confirm("Delete this saved sheet file from SQL?")) return;
+    try {
+      const res = await fetch(`/api/sheet/files/${encodeURIComponent(activeFileId)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        activeFileId = null;
+        await refreshFileList();
+        saveStatusEl.textContent = "File deleted";
+      }
+    } catch {}
+  }
+
+  async function syncFromServer() {
+    try {
+      const res = await fetch("/api/sheet");
+      if (!res.ok) return;
+      const data = await res.json();
+      const remote = data && data.sheet;
+      if (remote && Array.isArray(remote.columns) && remote.columns.length > 0) {
+        if (!Array.isArray(remote.rows)) remote.rows = [];
+        if (!remote.theme) remote.theme = "dark";
+        state = remote;
+        document.title = state.title || "Local Sheet";
+        render();
+        saveStatusEl.textContent = "Saved to SQL";
+      }
+    } catch {}
   }
 
   function applyTheme() {
@@ -405,6 +520,9 @@
   addColBtn.addEventListener("click", addColumn);
   clearChecksBtn.addEventListener("click", clearAllChecks);
   exportCsvBtn.addEventListener("click", exportCsv);
+  saveFileBtn.addEventListener("click", saveCurrentAsFile);
+  deleteFileBtn.addEventListener("click", deleteSelectedFile);
+  savedFilesSelectEl.addEventListener("change", (e) => openSelectedFile(e.target.value));
 
   themeBtn.addEventListener("click", () => {
     state.theme = state.theme === "dark" ? "light" : "dark";
@@ -412,7 +530,9 @@
     saveState();
   });
 
-  // Initial render
+  // Initial render, then hydrate from SQLite backend.
   document.title = state.title || "Local Sheet";
   render();
+  syncFromServer();
+  refreshFileList();
 })();

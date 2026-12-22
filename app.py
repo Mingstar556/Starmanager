@@ -18,12 +18,18 @@ from db import (
     add_agent_log,
     add_content_item,
     delete_content_item,
+    delete_sheet_file,
     get_content_item,
     get_primary_chat_id,
+    get_sheet_data,
+    get_sheet_file,
     init_db,
     list_agent_logs,
     list_content_items,
+    list_sheet_files,
     list_users,
+    save_sheet_data,
+    save_sheet_file,
     update_content_item,
 )
 from telegram_bot import bot, item_buttons
@@ -132,6 +138,51 @@ async def get_calendar() -> dict[str, Any]:
         },
         "bot_username": bot.bot_username,
     }
+
+
+@app.get("/api/sheet")
+async def read_sheet() -> dict[str, Any]:
+    return {"sheet": get_sheet_data()}
+
+
+@app.put("/api/sheet")
+async def write_sheet(payload: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(payload.get("columns"), list) or not isinstance(payload.get("rows"), list):
+        raise HTTPException(status_code=400, detail="Invalid sheet payload")
+    return {"sheet": save_sheet_data(payload)}
+
+
+@app.get("/api/sheet/files")
+async def get_sheet_files() -> dict[str, Any]:
+    return {"files": list_sheet_files()}
+
+
+@app.post("/api/sheet/files")
+async def create_or_update_sheet_file(body: dict[str, Any]) -> dict[str, Any]:
+    payload = body.get("payload")
+    if not isinstance(payload, dict) or not isinstance(payload.get("columns"), list) or not isinstance(payload.get("rows"), list):
+        raise HTTPException(status_code=400, detail="Invalid sheet payload")
+    name = str(body.get("name") or payload.get("title") or "Untitled Sheet")
+    file_id = body.get("id")
+    if file_id is not None and not isinstance(file_id, int):
+        raise HTTPException(status_code=400, detail="Invalid file id")
+    saved = save_sheet_file(name=name, payload=payload, file_id=file_id)
+    return {"file": saved}
+
+
+@app.get("/api/sheet/files/{file_id}")
+async def read_sheet_file(file_id: int) -> dict[str, Any]:
+    item = get_sheet_file(file_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Sheet file not found")
+    return {"file": item}
+
+
+@app.delete("/api/sheet/files/{file_id}")
+async def remove_sheet_file(file_id: int) -> dict[str, Any]:
+    if not delete_sheet_file(file_id):
+        raise HTTPException(status_code=404, detail="Sheet file not found")
+    return {"deleted": file_id}
 
 
 @app.get("/api/trends")

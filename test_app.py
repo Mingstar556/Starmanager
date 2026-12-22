@@ -48,6 +48,23 @@ def run_checks() -> None:
         assert client.get("/sheet/style.css").status_code == 200
         assert client.get("/sheet/app.js").status_code == 200
 
+        # 2b) Sheet SQL persistence round-trip.
+        assert client.get("/api/sheet").json() == {"sheet": None}
+        payload = {"title": "Team List", "theme": "dark", "columns": [{"id": "c1", "label": "Done"}], "rows": [{"id": "r1", "name": "Alice", "checks": {"c1": True}}]}
+        put_res = client.put("/api/sheet", json=payload)
+        assert put_res.status_code == 200 and put_res.json()["sheet"]["title"] == "Team List"
+        assert client.get("/api/sheet").json()["sheet"]["rows"][0]["name"] == "Alice"
+
+        # 2c) Saved sheet files CRUD in SQLite.
+        assert client.get("/api/sheet/files").json()["files"] == []
+        sf = client.post("/api/sheet/files", json={"name": "Roster", "payload": payload})
+        assert sf.status_code == 200
+        fid = sf.json()["file"]["id"]
+        assert len(client.get("/api/sheet/files").json()["files"]) == 1
+        assert client.get(f"/api/sheet/files/{fid}").json()["file"]["payload"]["rows"][0]["name"] == "Alice"
+        assert client.delete(f"/api/sheet/files/{fid}").status_code == 200
+        assert client.get(f"/api/sheet/files/{fid}").status_code == 404
+
         # 3) Reschedule via natural-language message.
         first_id = items[0]["id"]
         old_date = items[0]["scheduled_date"]

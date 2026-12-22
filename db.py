@@ -106,6 +106,19 @@ def init_db() -> None:
                 summary TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS sheet_data (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sheet_files (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             """
         )
 
@@ -300,4 +313,80 @@ def delete_content_item(item_id: int) -> bool:
     """Delete a content item by id and return True if a row was removed."""
     with get_conn() as conn:
         cur = conn.execute("DELETE FROM content_items WHERE id = ?", (item_id,))
+        return cur.rowcount > 0
+
+
+def get_sheet_data() -> dict[str, Any] | None:
+    """Return persisted sheet JSON payload, or None if not saved yet."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT payload FROM sheet_data WHERE id = 1").fetchone()
+    if row is None:
+        return None
+    try:
+        data = json.loads(row["payload"])
+        return data if isinstance(data, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def save_sheet_data(payload: dict[str, Any]) -> dict[str, Any]:
+    """Upsert the single sheet JSON payload into SQLite."""
+    ts = now_local().isoformat()
+    raw = json.dumps(payload)
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT INTO sheet_data (id, payload, updated_at) VALUES (1, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at",
+            (raw, ts),
+        )
+    return payload
+
+
+def list_sheet_files() -> list[dict[str, Any]]:
+    """List saved sheet files (metadata only), newest first."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, name, updated_at FROM sheet_files ORDER BY updated_at DESC, id DESC"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_sheet_file(file_id: int) -> dict[str, Any] | None:
+    """Return a saved sheet file with parsed payload, or None."""
+    with get_conn() as conn:
+        row = conn.execute("SELECT id, name, payload, updated_at FROM sheet_files WHERE id = ?", (file_id,)).fetchone()
+    if row is None:
+        return None
+    try:
+        payload = json.loads(row["payload"])
+    except json.JSONDecodeError:
+        payload = {}
+    return {"id": row["id"], "name": row["name"], "payload": payload, "updated_at": row["updated_at"]}
+
+
+def save_sheet_file(name: str, payload: dict[str, Any], file_id: int | None = None) -> dict[str, Any]:
+    """Insert or update a saved sheet file in SQLite."""
+    ts = now_local().isoformat()
+    clean_name = name.strip() or "Untitled Sheet"
+    raw = json.dumps(payload)
+    with get_conn() as conn:
+        if file_id is not None:
+            cur = conn.execute(
+                "UPDATE sheet_files SET name = ?, payload = ?, updated_at = ? WHERE id = ?",
+                (clean_name, raw, ts, file_id),
+            )
+            if cur.rowcount > 0:
+                return {"id": file_id, "name": clean_name, "payload": payload, "updated_at": ts}
+        cur = conn.execute(
+            "INSERT INTO sheet_files (name, payload, updated_at) VALUES (?, ?, ?)",
+            (clean_name, raw, ts),
+        )
+        new_id = int(cur.lastrowid)
+    return {"id": new_id, "name": clean_name, "payload": payload, "updated_at": ts}
+
+
+def delete_sheet_file(file_id: int) -> bool:
+    """Delete a saved sheet file by id."""
+    with get_conn() as conn:
+        cur = conn.execute("DELETE FROM sheet_files WHERE id = ?", (file_id,))
         return cur.rowcount > 0

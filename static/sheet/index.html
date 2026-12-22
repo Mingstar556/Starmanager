@@ -23,6 +23,11 @@
       </div>
 
       <div class="toolbar">
+        <select id="savedFilesSelect" class="btn" aria-label="Saved files">
+          <option value="">Saved Files...</option>
+        </select>
+        <button id="saveFileBtn" class="btn" type="button">Save File</button>
+        <button id="deleteFileBtn" class="btn" type="button">Delete</button>
         <button id="addRowBtn" class="btn btn-primary" type="button">+ Row</button>
         <button id="addColBtn" class="btn" type="button">+ Check Column</button>
         <button id="clearChecksBtn" class="btn" type="button">Clear Checks</button>
@@ -53,7 +58,7 @@
 
     <footer class="bottom-bar">
       <button id="addRowBottomBtn" class="add-row-link" type="button">+ Add another row</button>
-      <div class="hint">Click any cell to edit · Press Enter for next row · Auto-saved in this browser</div>
+      <div class="hint">Click any cell to edit · Press Enter for next row · Synced to SQL server</div>
     </footer>
   </div>
 
